@@ -136,26 +136,43 @@
 
     #cutout-layer{ position:absolute; inset:0; pointer-events:none; }
     .cutout-box{
-      position:absolute; min-width:16px; min-height:16px;
+      position:absolute; min-width:24px; min-height:24px;
       pointer-events:auto; user-select:none; touch-action:none;
       cursor:grab;
+      box-sizing:border-box;
     }
     .cutout-box:active{ cursor:grabbing; }
     .cutout-box.selected{
-      outline:2px dashed rgba(255,255,255,0.95);
+      outline:2px dashed rgba(255,255,255,0.98);
       outline-offset:2px;
     }
     .cutout-image{
       width:100%; height:100%; display:block; pointer-events:none;
       filter:drop-shadow(0 2px 6px rgba(0,0,0,0.35));
     }
+    /* 選択枠の辺・角そのものをリサイズ領域にする。見た目は破線だけ。 */
+    .cutout-resize-zone{
+      position:absolute;
+      display:none;
+      pointer-events:auto;
+      z-index:5;
+    }
+    .cutout-box.selected .cutout-resize-zone{ display:block; }
+    .cutout-resize-zone.n{ left:12px; right:12px; top:-7px; height:14px; cursor:ns-resize; }
+    .cutout-resize-zone.s{ left:12px; right:12px; bottom:-7px; height:14px; cursor:ns-resize; }
+    .cutout-resize-zone.w{ top:12px; bottom:12px; left:-7px; width:14px; cursor:ew-resize; }
+    .cutout-resize-zone.e{ top:12px; bottom:12px; right:-7px; width:14px; cursor:ew-resize; }
+    .cutout-resize-zone.nw{ left:-9px; top:-9px; width:20px; height:20px; cursor:nwse-resize; }
+    .cutout-resize-zone.ne{ right:-9px; top:-9px; width:20px; height:20px; cursor:nesw-resize; }
+    .cutout-resize-zone.sw{ left:-9px; bottom:-9px; width:20px; height:20px; cursor:nesw-resize; }
+    .cutout-resize-zone.se{ right:-9px; bottom:-9px; width:20px; height:20px; cursor:nwse-resize; }
     .cutout-delete-handle{
-      position:absolute; right:-10px; top:-10px; width:20px; height:20px;
+      position:absolute; right:14px; top:-31px; width:22px; height:22px;
       border-radius:50%; background:rgba(220,38,38,0.98); color:#fff;
       border:2px solid rgba(255,255,255,0.95); display:none;
-      align-items:center; justify-content:center; font-size:14px; font-weight:700;
+      align-items:center; justify-content:center; font-size:15px; font-weight:700;
       box-shadow:0 1px 4px rgba(0,0,0,0.35); cursor:pointer; pointer-events:auto;
-      line-height:1;
+      line-height:1; z-index:8;
     }
     .cutout-box.selected .cutout-delete-handle{ display:flex; }
 
@@ -569,7 +586,7 @@
       <div><b>3. 図形・吹き出し</b><br>図形ボタンを押し、画面をドラッグして作成します。種類、輪郭、塗り、透明度、パターンを変更できます。選択後は移動・サイズ変更ができ、吹き出しは黄色いハンドルで先端位置を動かせます。</div>
       <div><b>4. テキスト</b><br>Tボタンを押して画面をクリックすると文字を追加できます。選択後に移動・サイズ・色・フォントを変更できます。</div>
       <div><b>5. 写真・動画・TL</b><br>下部から静止画、動画、タイムラプスを保存できます。録画中の描画・図形・テキスト・ズームも反映されます。</div>
-      <div><b>6. なげなわ切り抜き</b><br>なげなわボタンを押し、切り出したい範囲を自由に一周トレースします。指やマウスを離すと、選択範囲だけが透明背景で切り抜かれ、映像上に重ねて表示されます。ドラッグで移動、×ボタンで個別に削除できます。</div>
+      <div><b>6. なげなわ切り抜き</b><br>なげなわボタンを押し、切り出したい範囲を自由に一周トレースします。指やマウスを離すと、選択範囲だけが透明背景で切り抜かれ、映像上に重ねて表示されます。ドラッグで移動できます。選択枠の上下左右をドラッグするとその方向だけ拡大縮小し、Shiftを押しながら辺をドラッグすると縦横比を保って拡大縮小します。四隅は常に縦横比を保って斜めに拡大縮小できます。×ボタンで個別に削除できます。</div>
       <div><b>7. ズーム・ここ見て！</b><br>虫眼鏡で範囲ズーム、「ここ見て！」で円形領域を指定すると漫画の集中線が表示されます。</div>
       <div><b>8. 映像設定</b><br>右下の調整ボタンから明るさ、コントラスト、反転、カメラ選択、録画設定などを変更できます。</div>
       <div style="margin-top:6px;color:#bbb;">URL: https://scd-ku.github.io/camera</div>
@@ -1755,7 +1772,9 @@
   let selectedCutoutId = null;
   let activeCutoutPointerId = null;
   let isDraggingCutout = false;
+  let isResizingCutout = false;
   let cutoutDragOffset = {x:0,y:0};
+  let cutoutResizeStart = null;
 
   function getSelectedCutout(){ return cutoutItems.find(c=>c.id===selectedCutoutId) || null; }
   function deselectCutout(){
@@ -1781,8 +1800,8 @@
       box.dataset.id=item.id;
       box.style.left=(Number(item.x)||0)+'px';
       box.style.top=(Number(item.y)||0)+'px';
-      box.style.width=Math.max(1, Number(item.w)||1)+'px';
-      box.style.height=Math.max(1, Number(item.h)||1)+'px';
+      box.style.width=Math.max(24, Number(item.w)||24)+'px';
+      box.style.height=Math.max(24, Number(item.h)||24)+'px';
 
       const img=document.createElement('img');
       img.className='cutout-image';
@@ -1790,6 +1809,17 @@
       img.draggable=false;
       img.src=item.src;
       box.appendChild(img);
+
+      const resizeDirs=['n','s','e','w','nw','ne','sw','se'];
+      for(const dir of resizeDirs){
+        const zone=document.createElement('div');
+        zone.className='cutout-resize-zone '+dir;
+        zone.dataset.resizeDir=dir;
+        zone.title=(dir.length===2)
+          ? 'ドラッグで縦横比を保って拡大縮小'
+          : 'ドラッグでこの方向に拡大縮小（Shiftで縦横比固定）';
+        box.appendChild(zone);
+      }
 
       const del=document.createElement('button');
       del.type='button';
@@ -1811,26 +1841,119 @@
         selectedCutoutId=item.id;
         updateCutoutSelectionVisual();
         activeCutoutPointerId=e.pointerId;
-        isDraggingCutout=true;
         const p=clientToInnerCss(e.clientX, e.clientY);
-        cutoutDragOffset.x = p.x - (Number(item.x)||0);
-        cutoutDragOffset.y = p.y - (Number(item.y)||0);
+        const dir=e.target?.dataset?.resizeDir || '';
+
+        if(dir){
+          isDraggingCutout=false;
+          isResizingCutout=true;
+          const x=Number(item.x)||0, y=Number(item.y)||0;
+          const w=Math.max(24,Number(item.w)||24), h=Math.max(24,Number(item.h)||24);
+          cutoutResizeStart={
+            id:item.id, dir, x, y, w, h,
+            right:x+w, bottom:y+h,
+            cx:x+w/2, cy:y+h/2,
+            aspect:w/Math.max(1,h)
+          };
+        }else{
+          isDraggingCutout=true;
+          isResizingCutout=false;
+          cutoutResizeStart=null;
+          cutoutDragOffset.x = p.x - (Number(item.x)||0);
+          cutoutDragOffset.y = p.y - (Number(item.y)||0);
+        }
         try{ if(box.setPointerCapture) box.setPointerCapture(e.pointerId); }catch(_e){}
       });
+
       box.addEventListener('pointermove', (e)=>{
-        if(!isDraggingCutout || activeCutoutPointerId!==e.pointerId) return;
+        if(activeCutoutPointerId!==e.pointerId) return;
         const c = cutoutItems.find(x=>x.id===box.dataset.id);
         if(!c) return;
         e.preventDefault(); e.stopPropagation();
         const p=clientToInnerCss(e.clientX, e.clientY);
-        c.x = p.x - cutoutDragOffset.x;
-        c.y = p.y - cutoutDragOffset.y;
-        box.style.left=c.x+'px';
-        box.style.top=c.y+'px';
+
+        if(isDraggingCutout){
+          c.x = p.x - cutoutDragOffset.x;
+          c.y = p.y - cutoutDragOffset.y;
+          box.style.left=c.x+'px';
+          box.style.top=c.y+'px';
+          return;
+        }
+
+        if(!isResizingCutout || !cutoutResizeStart || cutoutResizeStart.id!==c.id) return;
+
+        const s=cutoutResizeStart;
+        const dir=s.dir;
+        const minSize=24;
+        let x=s.x, y=s.y, w=s.w, h=s.h;
+
+        const applyBox=()=>{
+          c.x=x; c.y=y; c.w=w; c.h=h;
+          box.style.left=x+'px';
+          box.style.top=y+'px';
+          box.style.width=w+'px';
+          box.style.height=h+'px';
+        };
+
+        if(dir.length===2){
+          // 四隅：反対側の角を固定して常に縦横比を保つ。
+          const east=dir.includes('e'), south=dir.includes('s');
+          const ax=east ? s.x : s.right;
+          const ay=south ? s.y : s.bottom;
+          const vx0=east ? s.w : -s.w;
+          const vy0=south ? s.h : -s.h;
+          const vx=p.x-ax, vy=p.y-ay;
+          const denom=vx0*vx0+vy0*vy0;
+          let scale=denom>0 ? (vx*vx0+vy*vy0)/denom : 1;
+          scale=Math.max(minSize/Math.max(1,s.w), minSize/Math.max(1,s.h), scale);
+          w=s.w*scale;
+          h=s.h*scale;
+          x=east ? ax : ax-w;
+          y=south ? ay : ay-h;
+          applyBox();
+          return;
+        }
+
+        if(dir==='e' || dir==='w'){
+          let desiredW = dir==='e' ? (p.x-s.x) : (s.right-p.x);
+          desiredW=Math.max(minSize,desiredW);
+          if(e.shiftKey){
+            const scale=desiredW/s.w;
+            w=desiredW;
+            h=Math.max(minSize,s.h*scale);
+            x=dir==='e' ? s.x : s.right-w;
+            y=s.cy-h/2;
+          }else{
+            w=desiredW;
+            x=dir==='e' ? s.x : s.right-w;
+          }
+          applyBox();
+          return;
+        }
+
+        if(dir==='n' || dir==='s'){
+          let desiredH = dir==='s' ? (p.y-s.y) : (s.bottom-p.y);
+          desiredH=Math.max(minSize,desiredH);
+          if(e.shiftKey){
+            const scale=desiredH/s.h;
+            h=desiredH;
+            w=Math.max(minSize,s.w*scale);
+            y=dir==='s' ? s.y : s.bottom-h;
+            x=s.cx-w/2;
+          }else{
+            h=desiredH;
+            y=dir==='s' ? s.y : s.bottom-h;
+          }
+          applyBox();
+        }
       });
+
       function endCutoutDrag(e){
         if(activeCutoutPointerId!==null && e.pointerId!==activeCutoutPointerId) return;
-        isDraggingCutout=false; activeCutoutPointerId=null;
+        isDraggingCutout=false;
+        isResizingCutout=false;
+        activeCutoutPointerId=null;
+        cutoutResizeStart=null;
       }
       box.addEventListener('pointerup', endCutoutDrag);
       box.addEventListener('pointercancel', endCutoutDrag);
